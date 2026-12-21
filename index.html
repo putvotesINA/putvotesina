@@ -62,6 +62,8 @@ function voteDeadline(x){if(!x.due)return NaN;return Date.parse(x.due+'T'+(x.tim
   const dated=data.votes.filter(x=>Number.isFinite(voteDeadline(x))&&voteDeadline(x)>now).sort((a,b)=>voteDeadline(a)-voteDeadline(b));
   const nearest=dated.length?dated[0]:null;
   const ordered=[...data.votes].sort((a,b)=>{
+    // Voting berlabel PRIORITAS selalu tampil lebih dulu, sebelum urutan tenggat.
+    if(Boolean(a.priority)!==Boolean(b.priority))return a.priority?-1:1;
     const da=voteDeadline(a),db=voteDeadline(b),aActive=Number.isFinite(da)&&da>now,bActive=Number.isFinite(db)&&db>now;
     if(aActive!==bActive)return aActive?-1:1;
     if(Number.isFinite(da)&&Number.isFinite(db))return da-db;
