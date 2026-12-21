@@ -26,24 +26,39 @@ const WORDPRESS_API_URL='https://public-api.wordpress.com/rest/v1.1/sites/259780
 const WORDPRESS_CACHE_KEY='plli-wordpress-cache-v1';
 
 async function loadWordPressSettings(){
-  const response=await fetch(WORDPRESS_API_URL,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',headers:{Accept:'application/json'}});
-  if(!response.ok)throw new Error('WordPress tidak dapat dihubungi (HTTP '+response.status+').');
-  const post=await response.json();
-  const html=post.content?.rendered||post.content||'';
-  if(!html)throw new Error('Konten pengaturan WordPress kosong atau tidak dapat dibaca.');
-  const doc=new DOMParser().parseFromString(html,'text/html');
-  const payload={__meta:{source:'WordPress',modified:post.modified||null}};
-  doc.querySelectorAll('li').forEach(li=>{
-    const line=li.textContent.replace(/\u00a0/g,' ').trim();
-    const separator=line.indexOf('|');
-    if(separator<1)return;
-    const key=line.slice(0,separator).trim();
-    const value=line.slice(separator+1).trim();
-    if(!/^[a-z][a-z0-9_]*$/i.test(key))return;
-    (payload[key]||(payload[key]=[])).push(value);
-  });
-  if(!Object.keys(payload).some(key=>key!=='__meta'))throw new Error('Format data pengaturan WordPress tidak dikenali.');
-  return payload;
+  const endpoints=[
+    WORDPRESS_API_URL,
+    'https://pllivotingreminder.wordpress.com/wp-json/wp/v2/posts/58?_fields=modified,content'
+  ];
+  let lastError=null;
+  for(const endpoint of endpoints){
+    try{
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),12000);
+      let response;
+      try{
+        response=await fetch(endpoint,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+      }finally{clearTimeout(timeout)}
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      const post=await response.json();
+      const html=post.content?.rendered||post.content||'';
+      if(!html)throw new Error('Konten WordPress kosong.');
+      const doc=new DOMParser().parseFromString(html,'text/html');
+      const payload={__meta:{source:'WordPress',modified:post.modified||null}};
+      doc.querySelectorAll('li').forEach(li=>{
+        const line=li.textContent.replace(/\u00a0/g,' ').trim();
+        const separator=line.indexOf('|');
+        if(separator<1)return;
+        const key=line.slice(0,separator).trim();
+        const value=line.slice(separator+1).trim();
+        if(!/^[a-z][a-z0-9_]*$/i.test(key))return;
+        (payload[key]||(payload[key]=[])).push(value);
+      });
+      if(!Object.keys(payload).some(key=>key!=='__meta'))throw new Error('Format data pengaturan WordPress tidak dikenali.');
+      return payload;
+    }catch(error){lastError=error;console.warn('Sumber WordPress gagal:',endpoint,error)}
+  }
+  throw new Error('Tidak dapat mengambil data dari WordPress. '+(lastError?.message||'Periksa koneksi internet.'));
 }
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],KEY='plli-reminder-v1';let dashboardSettings={},dashboardMeta={};let data;try{data=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){data=null}if(!data||typeof data!=='object')data={tasks:[{id:1,text:'Periksa jadwal voting hari ini',done:false},{id:2,text:'Kumpulkan poin voting',done:false},{id:3,text:'Periksa daftar putar streaming',done:false}],events:[],votes:[]};if(!Array.isArray(data.tasks))data.tasks=[];if(!Array.isArray(data.events))data.events=[];if(!Array.isArray(data.votes))data.votes=[];let selected=new Date(),month=new Date();
 function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}function msg(t){let e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2000)}function page(p){$$('.section').forEach(s=>s.classList.toggle('active',s.id===p));$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.p===p));if(p==='calendar')cal();window.scrollTo(0,0)}$('#nav').onclick=e=>{let b=e.target.closest('[data-p]');if(b)page(b.dataset.p)};document.addEventListener('click',e=>{const b=e.target.closest('#nav [data-p]');if(b){e.preventDefault();page(b.dataset.p)}},true);document.onclick=e=>{let a=e.target.closest('[data-go]');if(a){e.preventDefault();page(a.dataset.go)}};
@@ -229,9 +244,15 @@ async function refreshWebsiteFromWordPress(){
     loadSiteContent();
     await Promise.all([loadQuickAccess(),loadBerandaLayout(),loadLittleReminder()]);
   }catch(e){
-    // Sinkronisasi berjalan diam-diam. Pertahankan data terakhir yang sudah tampil;
-    // percobaan berikutnya dilakukan otomatis saat interval/halaman aktif.
-    console.warn('Sinkronisasi WordPress belum berhasil; akan dicoba lagi.',e);
+    console.warn('Sinkronisasi WordPress belum berhasil; akan dicoba otomatis lagi.',e);
+    const votes=$('#votes');
+    if(votes&&!dashboardSettings.voting_item){
+      votes.innerHTML='';
+      const message=document.createElement('div');
+      message.className='empty';
+      message.textContent='Data voting belum dapat dimuat. '+e.message+' Website akan mencoba kembali otomatis.';
+      votes.append(message);
+    }
   }finally{
     sheetsRefreshRunning=false;
   }
