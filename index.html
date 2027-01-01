@@ -107,7 +107,7 @@ function setVoteChecked(vote,checked){
   else delete voteCheckState.checked[id];
   try{localStorage.setItem(VOTE_CHECK_KEY,JSON.stringify(voteCheckState))}catch(e){msg('Checklist tidak dapat disimpan di browser ini.')}
 }
-function voteDeadline(x){if(!x.due)return NaN;return Date.parse(x.due+'T'+(x.time||'23:59')+':00+07:00')}function updateVoteTimers(){document.querySelectorAll('.vote-countdown[data-deadline]').forEach(el=>{const left=Number(el.dataset.deadline)-Date.now(),out=el.querySelector('strong');if(!out)return;if(left<=0){out.textContent='Voting berakhir';el.classList.add('is-ended');return}const total=Math.floor(left/1000),days=Math.floor(total/86400),hours=Math.floor(total%86400/3600),minutes=Math.floor(total%3600/60),seconds=total%60;out.textContent=(days?days+' hari ':'')+String(hours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')})}function other(){
+function voteDeadline(x){if(!x.due)return NaN;return Date.parse(x.due+'T'+(x.time||'23:59')+':00+07:00')}const voteFilterState={query:'',platform:'',open:false};function updateVoteTimers(){document.querySelectorAll('.vote-countdown[data-deadline]').forEach(el=>{const left=Number(el.dataset.deadline)-Date.now(),out=el.querySelector('strong');if(!out)return;if(left<=0){out.textContent='Voting berakhir';el.classList.add('is-ended');return}const total=Math.floor(left/1000),days=Math.floor(total/86400),hours=Math.floor(total%86400/3600),minutes=Math.floor(total%3600/60),seconds=total%60;out.textContent=(days?days+' hari ':'')+String(hours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')+':'+String(seconds).padStart(2,'0')})}function other(){
   const v=$('#votes');v.innerHTML='';
   const now=Date.now();
   const dated=data.votes.filter(x=>Number.isFinite(voteDeadline(x))&&voteDeadline(x)>now).sort((a,b)=>voteDeadline(a)-voteDeadline(b));
@@ -124,12 +124,12 @@ function voteDeadline(x){if(!x.due)return NaN;return Date.parse(x.due+'T'+(x.tim
   const toolbar=document.createElement('div');toolbar.className='vote-filter-toolbar';
   const toggle=document.createElement('button');toggle.type='button';toggle.className='vote-filter-toggle';toggle.setAttribute('aria-label','Tampilkan filter voting');toggle.setAttribute('aria-expanded','false');
   toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.2l-3.6 1.8v-7L4 5z"/></svg><span>Filter</span>';
-  const controls=document.createElement('div');controls.className='vote-filter-controls';controls.hidden=true;
+  const controls=document.createElement('div');controls.className='vote-filter-controls';controls.hidden=!voteFilterState.open;
   const search=document.createElement('input');search.type='search';search.className='vote-search';search.placeholder='Cari nama voting atau aplikasi…';search.setAttribute('aria-label','Cari voting');
   const select=document.createElement('select');select.className='vote-platform-select';select.setAttribute('aria-label','Filter berdasarkan aplikasi');
   const all=document.createElement('option');all.value='';all.textContent='Semua aplikasi';select.append(all);
   [...new Set(data.votes.map(x=>(x.name||'Lainnya').trim()))].sort((a,b)=>a.localeCompare(b)).forEach(name=>{const o=document.createElement('option');o.value=name.toLowerCase();o.textContent=name;select.append(o)});
-  controls.append(search,select);toolbar.append(toggle,controls);v.append(toolbar);
+  search.value=voteFilterState.query;select.value=voteFilterState.platform;toggle.setAttribute('aria-expanded',String(voteFilterState.open));controls.append(search,select);toolbar.append(toggle,controls);v.append(toolbar);
   const list=document.createElement('div');list.className='vote-list';v.append(list);
   const render=()=>{
     list.innerHTML='';
@@ -163,8 +163,8 @@ function voteDeadline(x){if(!x.due)return NaN;return Date.parse(x.due+'T'+(x.tim
     });
     updateVoteTimers();
   };
-  toggle.addEventListener('click',()=>{controls.hidden=!controls.hidden;toggle.setAttribute('aria-expanded',String(!controls.hidden));if(!controls.hidden)search.focus()});
-  search.addEventListener('input',render);select.addEventListener('change',render);render();
+  toggle.addEventListener('click',()=>{voteFilterState.open=!voteFilterState.open;controls.hidden=!voteFilterState.open;toggle.setAttribute('aria-expanded',String(voteFilterState.open));if(voteFilterState.open)search.focus()});
+  search.addEventListener('input',()=>{voteFilterState.query=search.value;render()});select.addEventListener('change',()=>{voteFilterState.platform=select.value;render()});render();
   let upcoming=data.events.filter(x=>x.date>=key(new Date())).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4);
   $('#upcoming').innerHTML='';
   if(!upcoming.length)$('#upcoming').innerHTML='<div class="empty">Belum ada jadwal mendatang.</div>';
